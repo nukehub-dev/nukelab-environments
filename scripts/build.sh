@@ -149,7 +149,7 @@ sort_images() {
 	# Print images sorted by depth, then alphabetically.
 	for image in "${all_images[@]}"; do
 		echo "${depth[$image]} $image"
-	done | sort -n -k1,1 -k2,2
+	done | sort -k1,1n -k2,2
 }
 
 # Return all tags for an image as separate -t arguments.
@@ -281,28 +281,32 @@ main() {
 		fi
 
 		echo "==> Build plan:"
+		local plan_level=""
+		local plan_image=""
 		for line in "${build_order[@]}"; do
-			read -r level image <<<"$line"
-			echo "    level $level: $image"
+			read -r plan_level plan_image <<<"$line"
+			echo "    level $plan_level: $plan_image"
 		done
 
 		# Group by dependency level so --parallel can run independent images
 		# within a level at the same time.
-		local current_level=-1
-		local -a level_images=()
+		local batch_level=-1
+		local -a batch_images=()
+		local img_level=""
+		local img_name=""
 		for line in "${build_order[@]}"; do
-			read -r level image <<<"$line"
-			if [ "$level" -ne "$current_level" ] && [ "$current_level" -ne -1 ]; then
-				echo "==> Building level $current_level: ${level_images[*]}"
-				build_level "${level_images[@]}"
-				level_images=()
+			read -r img_level img_name <<<"$line"
+			if [ "$img_level" -ne "$batch_level" ] && [ "$batch_level" -ne -1 ]; then
+				echo "==> Building level $batch_level (${#batch_images[@]} image(s)): ${batch_images[*]}"
+				build_level "${batch_images[@]}"
+				batch_images=()
 			fi
-			current_level=$level
-			level_images+=("$image")
+			batch_level=$img_level
+			batch_images+=("$img_name")
 		done
-		if [ ${#level_images[@]} -gt 0 ]; then
-			echo "==> Building level $current_level: ${level_images[*]}"
-			build_level "${level_images[@]}"
+		if [ ${#batch_images[@]} -gt 0 ]; then
+			echo "==> Building level $batch_level (${#batch_images[@]} image(s)): ${batch_images[*]}"
+			build_level "${batch_images[@]}"
 		fi
 		;;
 	*)
