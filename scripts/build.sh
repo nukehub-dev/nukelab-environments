@@ -236,6 +236,17 @@ main() {
 		sort_images_output=$(sort_images) || exit 1
 		mapfile -t build_order <<< "$sort_images_output"
 
+		if [ ${#build_order[@]} -eq 0 ]; then
+			echo "No images to build" >&2
+			exit 1
+		fi
+
+		echo "==> Build plan:"
+		for line in "${build_order[@]}"; do
+			read -r level image <<<"$line"
+			echo "    level $level: $image"
+		done
+
 		# Group by dependency level so --parallel can run independent images
 		# within a level at the same time.
 		local current_level=-1
@@ -243,6 +254,7 @@ main() {
 		for line in "${build_order[@]}"; do
 			read -r level image <<<"$line"
 			if [ "$level" -ne "$current_level" ] && [ "$current_level" -ne -1 ]; then
+				echo "==> Building level $current_level: ${level_images[*]}"
 				build_level "${level_images[@]}"
 				level_images=()
 			fi
@@ -250,6 +262,7 @@ main() {
 			level_images+=("$image")
 		done
 		if [ ${#level_images[@]} -gt 0 ]; then
+			echo "==> Building level $current_level: ${level_images[*]}"
 			build_level "${level_images[@]}"
 		fi
 		;;
