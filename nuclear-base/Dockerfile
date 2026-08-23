@@ -6,7 +6,7 @@
 # libMesh, and NJOY2016. All software lives under /opt/nuke so the image can be
 # mounted as a single toolchain volume into the workspace runtime.
 ARG REGISTRY=ghcr.io/nukehub-dev
-ARG BASE_TAG=v1.0.0
+ARG BASE_TAG=latest
 ARG BASE_IMAGE=${REGISTRY}/nukelab-environment-conda-base:${BASE_TAG}
 ARG PYTHON_VERSION=3.13
 ARG CI_JOBS=4

@@ -114,7 +114,7 @@ Example manifest:
 Set the parent image version you want to build against:
 
 ```bash
-export BASE_TAG=v1.0.0
+export BASE_TAG=latest
 ./scripts/build.sh radiation-transport
 ```
 

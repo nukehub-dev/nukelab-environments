@@ -16,7 +16,7 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 REGISTRY="${REGISTRY:-ghcr.io/nukehub-dev}"
-BASE_TAG="${BASE_TAG:-v1.0.0}"
+BASE_TAG="${BASE_TAG:-latest}"
 SHA_TAG="${SHA_TAG:-}"
 TOOLCHAIN_VERSION="${TOOLCHAIN_VERSION:-$(git -C "$REPO_ROOT" describe --tags --always --dirty 2>/dev/null || echo dev)}"
 NO_CACHE=""
@@ -65,7 +65,7 @@ Options:
 Environment variables:
   REGISTRY            Image registry prefix (default: ghcr.io/nukehub-dev)
   BASE_TAG            Primary tag for images and parent/child references
-                      (default: v1.0.0)
+                      (default: latest)
   SHA_TAG             Optional additional tag, e.g. sha-abcdef1
   TOOLCHAIN_VERSION   Version recorded in toolchain manifests
                       (default: git describe, or "dev" outside a git checkout)
