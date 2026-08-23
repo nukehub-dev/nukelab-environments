@@ -16,6 +16,10 @@ on:
 env:
   REGISTRY: ghcr.io/nukehub-dev
 
+permissions:
+  contents: read
+  packages: write
+
 jobs:
   build:
     name: Build and publish environment images
