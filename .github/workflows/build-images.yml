@@ -77,7 +77,7 @@ jobs:
           TOOLCHAIN_VERSION: ${{ github.event.inputs.base_tag || 'latest' }}
           CONTAINER_ENGINE: docker
           USE_BUILDX: 1
-          CACHE_FROM: type=gha,scope=nukelab-environments
+          CACHE_FROM: type=registry,ref=ghcr.io/nukehub-dev/nukelab-environments-build-cache
 
       - name: Build and push images
         if: github.event_name != 'pull_request'
@@ -89,5 +89,5 @@ jobs:
           TOOLCHAIN_VERSION: ${{ steps.version.outputs.tag }}
           CONTAINER_ENGINE: docker
           USE_BUILDX: 1
-          CACHE_FROM: type=gha,scope=nukelab-environments
-          CACHE_TO: type=gha,mode=max,scope=nukelab-environments
+          CACHE_FROM: type=registry,ref=ghcr.io/nukehub-dev/nukelab-environments-build-cache
+          CACHE_TO: type=registry,mode=max,compression=zstd,ref=ghcr.io/nukehub-dev/nukelab-environments-build-cache

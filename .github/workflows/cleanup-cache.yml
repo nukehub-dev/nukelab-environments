@@ -1,0 +1,85 @@
+name: Cleanup build cache images
+
+on:
+  schedule:
+    # 06:00 UTC daily — after typical nightly builds, before the workday.
+    - cron: '0 6 * * *'
+  workflow_dispatch:
+    inputs:
+      keep_days:
+        description: 'Delete cache versions older than this many days'
+        required: true
+        default: '7'
+      keep_min:
+        description: 'Always keep at least this many latest versions'
+        required: true
+        default: '2'
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  cleanup:
+    name: Prune old registry cache images
+    runs-on: ubuntu-latest
+    steps:
+      - name: Delete old build cache versions
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -uo pipefail
+
+          org="nukehub-dev"
+          keep_days="${{ github.event.inputs.keep_days || '7' }}"
+          keep_min="${{ github.event.inputs.keep_min || '2' }}"
+          cutoff=$(date -d "$keep_days days ago" -u +%Y-%m-%dT%H:%M:%SZ)
+
+          # Must stay in sync with the cache prefix used in build-images.yml.
+          # scripts/build.sh appends the image name to this prefix.
+          images=(
+            "nukelab-environments-build-cache-gpu-toolkit"
+            "nukelab-environments-build-cache-nuclear-base"
+            "nukelab-environments-build-cache-radiation-transport"
+          )
+
+          for image in "${images[@]}"; do
+            echo "==> Cleaning $image"
+            versions_file=$(mktemp)
+            if ! gh api "orgs/$org/packages/container/$image/versions?per_page=100" \
+                --jq '.[] | [.id, .created_at] | @tsv' > "$versions_file" 2>/dev/null; then
+              echo "    package not found or no versions; skipping"
+              rm -f "$versions_file"
+              continue
+            fi
+
+            versions=$(sort -k2 -r "$versions_file")
+            rm -f "$versions_file"
+
+            total=$(echo "$versions" | grep -c '^[0-9]' || true)
+            count=0
+            deleted=0
+            while IFS=$'\t' read -r id created_at; do
+              [ -n "$id" ] || continue
+              count=$((count + 1))
+
+              if [ "$count" -le "$keep_min" ]; then
+                echo "    keeping version $id ($created_at) [protected last $keep_min]"
+                continue
+              fi
+
+              if [[ "$created_at" > "$cutoff" ]] || [[ "$created_at" == "$cutoff" ]]; then
+                echo "    keeping version $id ($created_at) [within $keep_days days]"
+                continue
+              fi
+
+              echo "    deleting version $id ($created_at)"
+              if gh api --method DELETE "orgs/$org/packages/container/$image/versions/$id" >/dev/null 2>&1; then
+                deleted=$((deleted + 1))
+              else
+                echo "    failed to delete version $id"
+              fi
+            done <<< "$versions"
+
+            echo "    deleted $deleted of $total versions"
+          done
