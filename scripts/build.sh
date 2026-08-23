@@ -34,6 +34,20 @@ else
 	exit 1
 fi
 
+# Use buildx when requested (required for advanced cache backends such as
+# type=gha or type=registry). Podman does not provide buildx, so this is opt-in.
+if [ "${USE_BUILDX:-}" = "1" ] && [ "$ENGINE" = "docker" ] && docker buildx version >/dev/null 2>&1; then
+	BUILD_SUBCMD=("buildx" "build")
+else
+	BUILD_SUBCMD=("build")
+fi
+
+# Optional BuildKit cache backend imports/exports (e.g. type=gha, type=registry).
+# CACHE_FROM / CACHE_TO are treated as prefixes; the image name is appended to
+# the scope so each image gets its own cache key.
+CACHE_FROM_PREFIX="${CACHE_FROM:-}"
+CACHE_TO_PREFIX="${CACHE_TO:-}"
+
 usage() {
 	cat <<EOF
 Usage: $(basename "$0") [image|all] [--no-cache] [--push] [--parallel]
@@ -56,6 +70,12 @@ Environment variables:
   TOOLCHAIN_VERSION   Version recorded in toolchain manifests
                       (default: git describe, or "dev" outside a git checkout)
   CONTAINER_ENGINE    Force docker or podman
+  USE_BUILDX          When set to 1 and engine is docker, use "docker buildx build"
+                      (required for advanced cache backends such as type=gha)
+  CACHE_FROM          BuildKit cache import prefix, e.g. type=gha,scope=foo
+                      (image name is appended to the scope)
+  CACHE_TO            BuildKit cache export prefix, e.g. type=gha,mode=max,scope=foo
+                      (image name is appended to the scope)
 EOF
 }
 
@@ -159,13 +179,32 @@ build_image() {
 	local tag_args
 	tag_args=$(image_tags "$name")
 	echo "==> Building ${REGISTRY}/${name} from ${name}/Dockerfile"
+
+	local cache_args=""
+	if [ -n "$CACHE_FROM_PREFIX" ]; then
+		cache_args="${cache_args} --cache-from ${CACHE_FROM_PREFIX}-${name}"
+	fi
+	if [ -n "$CACHE_TO_PREFIX" ]; then
+		cache_args="${cache_args} --cache-to ${CACHE_TO_PREFIX}-${name}"
+	fi
+
+	# When using the docker-container buildx driver, images are not loaded into
+	# the local daemon by default. Load them so the separate push step can use
+	# the engine's native push command.
+	local load_arg=""
+	if [ "${#BUILD_SUBCMD[@]}" -gt 1 ]; then
+		load_arg="--load"
+	fi
+
 	# shellcheck disable=SC2086
-	$ENGINE build \
+	"$ENGINE" "${BUILD_SUBCMD[@]}" \
 		${NO_CACHE} \
 		--build-arg REGISTRY="${REGISTRY}" \
 		--build-arg BASE_TAG="${BASE_TAG}" \
 		--build-arg TOOLCHAIN_VERSION="${TOOLCHAIN_VERSION}" \
 		${tag_args} \
+		${cache_args} \
+		${load_arg} \
 		-f "${REPO_ROOT}/${name}/Dockerfile" \
 		"${REPO_ROOT}/${name}"
 	if [ -n "$PUSH" ]; then

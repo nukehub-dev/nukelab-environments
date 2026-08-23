@@ -76,6 +76,8 @@ jobs:
           BASE_TAG: ${{ github.event.inputs.base_tag || 'latest' }}
           TOOLCHAIN_VERSION: ${{ github.event.inputs.base_tag || 'latest' }}
           CONTAINER_ENGINE: docker
+          USE_BUILDX: 1
+          CACHE_FROM: type=gha,scope=nukelab-environments
 
       - name: Build and push images
         if: github.event_name != 'pull_request'
@@ -86,3 +88,6 @@ jobs:
           SHA_TAG: ${{ steps.version.outputs.sha_tag }}
           TOOLCHAIN_VERSION: ${{ steps.version.outputs.tag }}
           CONTAINER_ENGINE: docker
+          USE_BUILDX: 1
+          CACHE_FROM: type=gha,scope=nukelab-environments
+          CACHE_TO: type=gha,mode=max,scope=nukelab-environments
