@@ -114,6 +114,13 @@ workspace, add a local `.research/AGENTS.md` for its materials and verification.
 - Large data downloads (cross-sections, chain files, Geant4 data) must use
   separate scripts or cache mounts so layer rebuilds are incremental.
 - Build scripts live in `scripts/` and must be POSIX/Bash 4+ compatible.
+- CI pushes immutable `sha-<short>` staging tags first and promotes
+  `latest`/release tags only after every targeted image builds. Branch pushes
+  build changed images and their descendants; `scripts/build.sh --list` is the
+  shared discovery source for workflows.
+- Large toolchains (`radiation-transport` and descendants) require a runner
+  with sufficient disk; set `NUKELAB_ENV_BUILD_RUNNER` to a larger or
+  self-hosted runner label when needed.
 
 ### Work Guidance
 

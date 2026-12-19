@@ -21,8 +21,8 @@ NukeLab servers are created from two independent images:
 
 1. **Runtime image** (`nukelab-environment-workspace`) — nginx, auth sidecar, IDE, conda
    base. Built in the main `nukelab/nukelab` repository.
-2. **Toolchain image** (`nukelab-nuclear-base`, `nukelab-radiation-transport`,
-   `nukelab-gpu-toolkit`, etc.) — scientific software installed under
+2. **Toolchain image** (`nuclear-base`, `radiation-transport`,
+   `gpu-toolkit`, etc.) — scientific software installed under
    `/opt/nuke`. Built in this repository.
 
 At spawn time the backend:
@@ -51,7 +51,9 @@ ghcr.io/nukehub-dev/nukelab-environment-base
 
 `nukelab-environment-base` and `nukelab-environment-conda-base` are built and
 published from the main `nukelab/nukelab` repository. All toolchain images in
-this repo inherit from `ghcr.io/nukehub-dev/nukelab-environment-conda-base`.
+this repo inherit from `ghcr.io/nukehub-dev/nukelab-environment-conda-base`,
+directly for the root toolchains or through another toolchain image as shown
+above.
 
 ## Toolchain contract
 
@@ -156,9 +158,21 @@ BuildKit cache mounts are used for C++ compilation. To disable the layer cache:
 Images are built and published by GitHub Actions to `ghcr.io/nukehub-dev/<image>`.
 The workflow in `.github/workflows/build-images.yml` runs `./scripts/build.sh`,
 which discovers Dockerfiles automatically, topologically sorts images by their
-`ARG BASE_IMAGE` dependencies, and builds each dependency level in parallel.
-Both Docker and Podman are supported via auto-detection (or `CONTAINER_ENGINE`).
-Adding a new image does not require editing the workflow or build script.
+`ARG BASE_IMAGE` dependencies, and builds changed images and their descendants
+on branch pushes. Tag pushes and `workflow_dispatch` with `image: all` build the
+full set; dispatch can also target a single image.
+
+Published builds first push immutable `sha-<short>` staging tags. The workflow
+promotes them to `latest` or the release tag only after every targeted image
+succeeds. The scheduled cleanup workflow discovers the same image list from
+`./scripts/build.sh --list` and prunes old registry cache packages.
+
+`radiation-transport` and its descendants need more disk than a default
+GitHub-hosted runner provides. Set the repository variable
+`NUKELAB_ENV_BUILD_RUNNER` to a larger or self-hosted runner label for those
+builds. Both Docker and Podman are supported locally via auto-detection (or
+`CONTAINER_ENGINE`). Adding a new image does not require editing the workflow or
+build script.
 
 ## Adding a new environment
 

@@ -10,6 +10,8 @@
 # elsewhere). Every other dependency must resolve to another discovered image.
 #
 # Usage: ./scripts/build.sh [image|all] [--no-cache] [--push] [--parallel]
+#        ./scripts/build.sh --list
+#        ./scripts/build.sh --affected
 
 set -euo pipefail
 
@@ -17,6 +19,8 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 REGISTRY="${REGISTRY:-ghcr.io/nukehub-dev}"
 BASE_TAG="${BASE_TAG:-latest}"
+PARENT_TAG="${PARENT_TAG:-}"
+STAGED_IMAGES="${STAGED_IMAGES:-}"
 SHA_TAG="${SHA_TAG:-}"
 TOOLCHAIN_VERSION="${TOOLCHAIN_VERSION:-$(git -C "$REPO_ROOT" describe --tags --always --dirty 2>/dev/null || echo dev)}"
 NO_CACHE=""
@@ -51,12 +55,17 @@ CACHE_TO_PREFIX="${CACHE_TO:-}"
 usage() {
 	cat <<EOF
 Usage: $(basename "$0") [image|all] [--no-cache] [--push] [--parallel]
+       $(basename "$0") --list
+       $(basename "$0") --affected
 
 Images:
   all                 Build all images in dependency order
   <image>             Build a single image (parent must already exist)
 
 Options:
+  --list              Print discovered images in dependency order
+  --affected          Print changed images and their descendants from stdin
+                      (one repository-relative path per line)
   --no-cache          Disable the layer cache
   --push              Push images after building
   --parallel          Build independent images within each dependency level
@@ -64,8 +73,12 @@ Options:
 
 Environment variables:
   REGISTRY            Image registry prefix (default: ghcr.io/nukehub-dev)
-  BASE_TAG            Primary tag for images and parent/child references
+  BASE_TAG            Primary target tag for images and staged in-repo parents
                       (default: latest)
+  PARENT_TAG          Tag for published parents outside this repo
+                      (default: BASE_TAG)
+  STAGED_IMAGES       Space-separated in-repo parents already pushed under
+                      BASE_TAG in this run
   SHA_TAG             Optional additional tag, e.g. sha-abcdef1
   TOOLCHAIN_VERSION   Version recorded in toolchain manifests
                       (default: git describe, or "dev" outside a git checkout)
@@ -152,6 +165,65 @@ sort_images() {
 	done | sort -k1,1n -k2,2
 }
 
+# Print changed images and their descendants from stdin paths, in dependency
+# order. Only changes under a directory containing a Dockerfile affect images.
+affected_images() {
+	local -a all_images
+	local -A discovered=()
+	local -A parents=()
+	local -A affected=()
+
+	mapfile -t all_images < <(discover_images)
+	for image in "${all_images[@]}"; do
+		discovered["$image"]=1
+		parents["$image"]=$(parent_of "$image")
+	done
+
+	local path dir
+	while IFS= read -r path; do
+		path=${path#./}
+		dir=${path%%/*}
+		if [ -n "$dir" ] && [ -n "${discovered[$dir]:-}" ]; then
+			affected["$dir"]=1
+		fi
+	done
+
+	local changed=1
+	while [ "$changed" -eq 1 ]; do
+		changed=0
+		for image in "${all_images[@]}"; do
+			[ -n "${affected[$image]:-}" ] && continue
+			parent="${parents[$image]:-}"
+			if [ -n "$parent" ] && [ -n "${affected[$parent]:-}" ]; then
+				affected["$image"]=1
+				changed=1
+			fi
+		done
+	done
+
+	local line image
+	while IFS= read -r line; do
+		read -r _ image <<<"$line"
+		if [ -n "${affected[$image]:-}" ]; then
+			echo "$image"
+		fi
+	done < <(sort_images)
+}
+
+# Return 0 when the image has already been pushed under BASE_TAG in this run.
+image_was_staged() {
+	local candidate=$1
+	local image
+	local -a staged=()
+	read -r -a staged <<<"$STAGED_IMAGES"
+	for image in "${staged[@]}"; do
+		if [ "$image" = "$candidate" ]; then
+			return 0
+		fi
+	done
+	return 1
+}
+
 # Return all tags for an image as separate -t arguments.
 image_tags() {
 	local name=$1
@@ -180,6 +252,12 @@ build_image() {
 	tag_args=$(image_tags "$name")
 	echo "==> Building ${REGISTRY}/${name} from ${name}/Dockerfile"
 
+	local parent parent_tag="${PARENT_TAG:-$BASE_TAG}"
+	parent=$(parent_of "$name")
+	if [ -n "$parent" ] && [ -f "$REPO_ROOT/$parent/Dockerfile" ] && image_was_staged "$parent"; then
+		parent_tag="$BASE_TAG"
+	fi
+
 	local cache_args=""
 	if [ -n "$CACHE_FROM_PREFIX" ]; then
 		cache_args="${cache_args} --cache-from ${CACHE_FROM_PREFIX}-${name}"
@@ -188,26 +266,31 @@ build_image() {
 		cache_args="${cache_args} --cache-to ${CACHE_TO_PREFIX}-${name}"
 	fi
 
-	# When using the docker-container buildx driver, images are not loaded into
-	# the local daemon by default. Load them so the separate push step can use
-	# the engine's native push command.
-	local load_arg=""
+	# The docker-container buildx driver pushes directly to the registry when
+	# requested, avoiding a duplicate --load copy in the local daemon.
+	# Without buildx, or without --push, load locally as usual.
+	local load_arg="" push_arg=""
 	if [ "${#BUILD_SUBCMD[@]}" -gt 1 ]; then
-		load_arg="--load"
+		if [ -n "$PUSH" ]; then
+			push_arg="--push"
+		else
+			load_arg="--load"
+		fi
 	fi
 
 	# shellcheck disable=SC2086
 	"$ENGINE" "${BUILD_SUBCMD[@]}" \
 		${NO_CACHE} \
 		--build-arg REGISTRY="${REGISTRY}" \
-		--build-arg BASE_TAG="${BASE_TAG}" \
+		--build-arg BASE_TAG="${parent_tag}" \
 		--build-arg TOOLCHAIN_VERSION="${TOOLCHAIN_VERSION}" \
 		${tag_args} \
 		${cache_args} \
 		${load_arg} \
+		${push_arg} \
 		-f "${REPO_ROOT}/${name}/Dockerfile" \
 		"${REPO_ROOT}/${name}"
-	if [ -n "$PUSH" ]; then
+	if [ -n "$PUSH" ] && [ "${#BUILD_SUBCMD[@]}" -eq 1 ]; then
 		push_image "$name"
 	fi
 }
@@ -249,6 +332,14 @@ main() {
 		usage
 		exit 0
 	fi
+	if [[ "$target" == "--list" ]]; then
+		sort_images | awk '{print $2}'
+		exit 0
+	fi
+	if [[ "$target" == "--affected" ]]; then
+		affected_images
+		exit 0
+	fi
 
 	shift || true
 	while [[ $# -gt 0 ]]; do
@@ -273,7 +364,7 @@ main() {
 	all)
 		local sort_images_output
 		sort_images_output=$(sort_images) || exit 1
-		mapfile -t build_order <<< "$sort_images_output"
+		mapfile -t build_order <<<"$sort_images_output"
 
 		if [ ${#build_order[@]} -eq 0 ]; then
 			echo "No images to build" >&2

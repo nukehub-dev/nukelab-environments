@@ -9,9 +9,13 @@ on:
   workflow_dispatch:
     inputs:
       base_tag:
-        description: 'Base image tag for parent references'
+        description: 'Base image tag for parent references and published tag'
         required: true
         default: 'latest'
+      image:
+        description: 'Image directory to build, or all'
+        required: true
+        default: 'all'
 
 env:
   REGISTRY: ghcr.io/nukehub-dev
@@ -20,74 +24,188 @@ permissions:
   contents: read
   packages: write
 
+concurrency:
+  group: build-images-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   build:
     name: Build and publish environment images
-    runs-on: ubuntu-latest
+    # radiation-transport and its descendants need more disk than a stock
+    # ubuntu-latest runner provides. Set NUKELAB_ENV_BUILD_RUNNER to a larger
+    # or self-hosted runner label when those images must be built.
+    runs-on: ${{ vars.NUKELAB_ENV_BUILD_RUNNER || 'ubuntu-latest' }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Determine build targets and tags
+        id: targets
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+          HEAD_SHA: ${{ github.sha }}
+          BEFORE_SHA: ${{ github.event.before }}
+          BASE_REF: ${{ github.base_ref }}
+          DISPATCH_IMAGE: ${{ github.event.inputs.image }}
+          DISPATCH_BASE_TAG: ${{ github.event.inputs.base_tag }}
+        run: |
+          set -euo pipefail
+          targets_file="$RUNNER_TEMP/build-images.txt"
+          : > "$targets_file"
+
+          short_sha="${HEAD_SHA:0:7}"
+          staging_tag="sha-${short_sha}"
+          promote_tags=""
+          parent_tag="latest"
+          toolchain_version="latest"
+
+          case "$EVENT_NAME" in
+            workflow_dispatch)
+              primary_tag="${DISPATCH_BASE_TAG:-latest}"
+              parent_tag="$primary_tag"
+              toolchain_version="$primary_tag"
+              promote_tags="$primary_tag"
+              image="${DISPATCH_IMAGE:-all}"
+              if [ "$image" = "all" ]; then
+                ./scripts/build.sh --list > "$targets_file"
+              elif [ -f "${image}/Dockerfile" ]; then
+                printf '%s\n' "$image" > "$targets_file"
+              else
+                echo "Unknown image: ${image}" >&2
+                exit 1
+              fi
+              ;;
+            pull_request)
+              git diff --name-only "origin/${BASE_REF}...HEAD" | ./scripts/build.sh --affected > "$targets_file"
+              ;;
+            push)
+              if [[ "$REF" == refs/tags/v*.*.* ]]; then
+                version="${REF#refs/tags/}"
+                version="${version#v}"
+                parent_tag="$version"
+                toolchain_version="$version"
+                promote_tags="${version} latest"
+                ./scripts/build.sh --list > "$targets_file"
+              elif [ "$REF" = "refs/heads/main" ]; then
+                toolchain_version="main"
+                promote_tags="latest"
+                if [ -n "$BEFORE_SHA" ] && [[ ! "$BEFORE_SHA" =~ ^0+$ ]] && git cat-file -e "${BEFORE_SHA}^{commit}" 2>/dev/null; then
+                  git diff --name-only "$BEFORE_SHA" "$HEAD_SHA" | ./scripts/build.sh --affected > "$targets_file"
+                elif git rev-parse --verify HEAD^ >/dev/null 2>&1; then
+                  git diff --name-only HEAD^ HEAD | ./scripts/build.sh --affected > "$targets_file"
+                else
+                  ./scripts/build.sh --list > "$targets_file"
+                fi
+              else
+                ./scripts/build.sh --list > "$targets_file"
+              fi
+              ;;
+          esac
+
+          if [ -s "$targets_file" ]; then
+            has_images=true
+          else
+            has_images=false
+          fi
+          echo "Build targets:"
+          sed 's/^/  - /' "$targets_file"
+
+          echo "staging_tag=$staging_tag" >> "$GITHUB_OUTPUT"
+          echo "parent_tag=$parent_tag" >> "$GITHUB_OUTPUT"
+          echo "promote_tags=$promote_tags" >> "$GITHUB_OUTPUT"
+          echo "toolchain_version=$toolchain_version" >> "$GITHUB_OUTPUT"
+          echo "has_images=$has_images" >> "$GITHUB_OUTPUT"
+
+      - name: Free disk space on the default runner
+        if: steps.targets.outputs.has_images == 'true' && (vars.NUKELAB_ENV_BUILD_RUNNER == '' || vars.NUKELAB_ENV_BUILD_RUNNER == 'ubuntu-latest')
+        run: |
+          set -euo pipefail
+          echo "Disk before cleanup:"
+          df -h /
+          sudo rm -rf \
+            /usr/local/lib/android \
+            /usr/share/dotnet \
+            /opt/ghc \
+            /usr/local/.ghcup \
+            /opt/hostedtoolcache/CodeQL \
+            /usr/local/share/boost \
+            /usr/share/swift \
+            /opt/microsoft \
+            /usr/local/share/chromium \
+            /var/lib/apt/lists/*
+          sudo apt-get clean
+          docker system prune -af --volumes || true
+          echo "Disk after cleanup:"
+          df -h /
 
       - name: Set up Docker Buildx
+        if: steps.targets.outputs.has_images == 'true'
         uses: docker/setup-buildx-action@v3
 
       - name: Log in to GitHub Container Registry
-        if: github.event_name != 'pull_request'
+        if: github.event_name != 'pull_request' && steps.targets.outputs.has_images == 'true'
         uses: docker/login-action@v3
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Determine image tags
-        id: version
-        run: |
-          ref="${GITHUB_REF:-refs/heads/main}"
-          sha="${GITHUB_SHA:-$(git rev-parse HEAD)}"
-          short_sha="${sha:0:7}"
-          case "$ref" in
-            refs/tags/v*.*.*)
-              tag="${ref#refs/tags/v}"
-              ;;
-            refs/heads/main)
-              tag="main"
-              ;;
-            refs/heads/*)
-              tag="${ref#refs/heads/}"
-              tag="${tag//[^a-zA-Z0-9_.-]/-}"
-              ;;
-            refs/pull/*/merge)
-              tag="${ref#refs/pull/}"
-              tag="${tag%/merge}"
-              tag="pr-$tag"
-              ;;
-            *)
-              tag="sha-$short_sha"
-              ;;
-          esac
-          echo "tag=$tag" >> "$GITHUB_OUTPUT"
-          echo "sha_tag=sha-$short_sha" >> "$GITHUB_OUTPUT"
-
-      - name: Build images
-        if: github.event_name == 'pull_request'
-        run: ./scripts/build.sh all
+      - name: Build pull request images
+        if: github.event_name == 'pull_request' && steps.targets.outputs.has_images == 'true'
         env:
           REGISTRY: ${{ env.REGISTRY }}
-          BASE_TAG: ${{ github.event.inputs.base_tag || 'latest' }}
-          TOOLCHAIN_VERSION: ${{ github.event.inputs.base_tag || 'latest' }}
+          BASE_TAG: latest
+          PARENT_TAG: latest
+          TOOLCHAIN_VERSION: latest
           CONTAINER_ENGINE: docker
           USE_BUILDX: 1
           CACHE_FROM: type=registry,ref=ghcr.io/nukehub-dev/nukelab-environments-build-cache
+        run: |
+          set -euo pipefail
+          built=""
+          while IFS= read -r image; do
+            [ -n "$image" ] || continue
+            STAGED_IMAGES="$built" ./scripts/build.sh "$image"
+            built="${built:+$built }$image"
+          done < "$RUNNER_TEMP/build-images.txt"
 
       - name: Build and push images
-        if: github.event_name != 'pull_request'
-        run: ./scripts/build.sh all --push
+        if: github.event_name != 'pull_request' && steps.targets.outputs.has_images == 'true'
         env:
           REGISTRY: ${{ env.REGISTRY }}
-          BASE_TAG: ${{ github.event.inputs.base_tag || (startsWith(github.ref, 'refs/tags/v') && steps.version.outputs.tag) || 'latest' }}
-          SHA_TAG: ${{ steps.version.outputs.sha_tag }}
-          TOOLCHAIN_VERSION: ${{ steps.version.outputs.tag }}
+          BASE_TAG: ${{ steps.targets.outputs.staging_tag }}
+          PARENT_TAG: ${{ steps.targets.outputs.parent_tag }}
+          TOOLCHAIN_VERSION: ${{ steps.targets.outputs.toolchain_version }}
           CONTAINER_ENGINE: docker
           USE_BUILDX: 1
           CACHE_FROM: type=registry,ref=ghcr.io/nukehub-dev/nukelab-environments-build-cache
           CACHE_TO: type=registry,mode=max,compression=zstd,ref=ghcr.io/nukehub-dev/nukelab-environments-build-cache
+        run: |
+          set -euo pipefail
+          built=""
+          while IFS= read -r image; do
+            [ -n "$image" ] || continue
+            STAGED_IMAGES="$built" ./scripts/build.sh "$image" --push
+            built="${built:+$built }$image"
+          done < "$RUNNER_TEMP/build-images.txt"
+
+      - name: Promote published tags
+        if: github.event_name != 'pull_request' && steps.targets.outputs.has_images == 'true'
+        env:
+          REGISTRY: ${{ env.REGISTRY }}
+          STAGING_TAG: ${{ steps.targets.outputs.staging_tag }}
+          PROMOTE_TAGS: ${{ steps.targets.outputs.promote_tags }}
+        run: |
+          set -euo pipefail
+          while IFS= read -r image; do
+            [ -n "$image" ] || continue
+            for tag in $PROMOTE_TAGS; do
+              echo "==> Promoting ${image}:${STAGING_TAG} -> ${tag}"
+              docker buildx imagetools create \
+                --tag "${REGISTRY}/${image}:${tag}" \
+                "${REGISTRY}/${image}:${STAGING_TAG}"
+            done
+          done < "$RUNNER_TEMP/build-images.txt"

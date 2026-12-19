@@ -24,6 +24,9 @@ jobs:
     name: Prune old registry cache images
     runs-on: ubuntu-latest
     steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
       - name: Delete old build cache versions
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -35,18 +38,15 @@ jobs:
           keep_min="${{ github.event.inputs.keep_min || '2' }}"
           cutoff=$(date -d "$keep_days days ago" -u +%Y-%m-%dT%H:%M:%SZ)
 
-          # Must stay in sync with the cache prefix used in build-images.yml.
-          # scripts/build.sh appends the image name to this prefix.
-          images=(
-            "nukelab-environments-build-cache-gpu-toolkit"
-            "nukelab-environments-build-cache-nuclear-base"
-            "nukelab-environments-build-cache-radiation-transport"
-          )
+          # scripts/build.sh owns Dockerfile discovery; scripts/build.sh appends
+          # each image name to the cache prefix used in build-images.yml.
+          mapfile -t images < <(./scripts/build.sh --list)
 
-          for image in "${images[@]}"; do
+          for image_dir in "${images[@]}"; do
+            image="nukelab-environments-build-cache-${image_dir}"
             echo "==> Cleaning $image"
             versions_file=$(mktemp)
-            if ! gh api "orgs/$org/packages/container/$image/versions?per_page=100" \
+            if ! gh api --paginate "orgs/$org/packages/container/$image/versions?per_page=100" \
                 --jq '.[] | [.id, .created_at] | @tsv' > "$versions_file" 2>/dev/null; then
               echo "    package not found or no versions; skipping"
               rm -f "$versions_file"
