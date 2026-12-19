@@ -2,7 +2,7 @@
 # Distributed under the terms of the BSD-2-Clause license.
 
 # Radiation transport toolchain.
-# Extends nuclear-base with OpenMC, PyNE, KDSource, ALARA, NJOY2016, and
+# Extends nuclear-base with OpenMC, KDSource, ALARA, NJOY2016, and
 # data. Geant4-based transport lives in the sibling geant4 image instead.
 # All software lives under /opt/nuke so the image can be mounted as a single
 # toolchain volume into the workspace runtime.
@@ -12,9 +12,8 @@ ARG BASE_IMAGE=${REGISTRY}/nuclear-base:${BASE_TAG}
 ARG CI_JOBS=4
 ARG PYTHON_VERSION=3.13
 
-ARG OPENMC_BRANCH="v0.15.3"
+ARG OPENMC_BRANCH="v0.16.0"
 ARG KDSOURCE_BRANCH="v0.2.2"
-ARG PYNE_BRANCH="scikit-build-core"
 ARG ALARA_BRANCH="main"
 ARG NJOY2016_BRANCH="2016.79"
 
@@ -30,7 +29,6 @@ ARG PYTHON_VERSION
 
 ARG OPENMC_BRANCH
 ARG KDSOURCE_BRANCH
-ARG PYNE_BRANCH
 ARG ALARA_BRANCH
 ARG NJOY2016_BRANCH
 
@@ -81,7 +79,7 @@ RUN ./download_cross_sections.sh ${DOWNLOAD_CROSS_SECTION_DATA} ${OPENMC_DATA_DI
     ./download_chain_files.sh ${DOWNLOAD_CHAIN_DATA} ${OPENMC_DATA_DIR} && \
     rm download_cross_sections.sh download_chain_files.sh
 
-# Install NJOY2016 (nuclear data processing; used by openmc.data and PyNE)
+# Install NJOY2016 (nuclear data processing; used by openmc.data)
 RUN --mount=type=cache,target=/root/.ccache \
     git clone --depth 1 -b ${NJOY2016_BRANCH} https://github.com/njoy/NJOY2016.git && \
     cd NJOY2016 && \
