@@ -7,6 +7,9 @@
 .local/
 .cache/
 
+# Local research and working plans
+/.research/
+
 # IDE
 .vscode/
 .idea/

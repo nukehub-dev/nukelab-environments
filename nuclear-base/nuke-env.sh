@@ -7,8 +7,8 @@
 # single toolchain volume into the workspace runtime.
 NUKE_DIR="${NUKE_DIR:-/opt/nuke}"
 
-PATH="${NUKE_DIR}/bin:${NUKE_DIR}/moab/bin:${NUKE_DIR}/double-down/lib:${NUKE_DIR}/geant4/bin:${NUKE_DIR}/dagmc/bin:${NUKE_DIR}/libmesh/bin:${NUKE_DIR}/njoy2016/bin${PATH:+:${PATH}}"
-LD_LIBRARY_PATH="${NUKE_DIR}/moab/lib:${NUKE_DIR}/double-down/lib:${NUKE_DIR}/geant4/lib:${NUKE_DIR}/dagmc/lib:${NUKE_DIR}/libmesh/lib:${NUKE_DIR}/njoy2016/lib${LD_LIBRARY_PATH:+:${LD_LIBRARY_PATH}}"
+PATH="${NUKE_DIR}/bin:${NUKE_DIR}/moab/bin:${NUKE_DIR}/dagmc/bin:${NUKE_DIR}/libmesh/bin${PATH:+:${PATH}}"
+LD_LIBRARY_PATH="${NUKE_DIR}/moab/lib:${NUKE_DIR}/dagmc/lib:${NUKE_DIR}/libmesh/lib${LD_LIBRARY_PATH:+:${LD_LIBRARY_PATH}}"
 
 export PATH LD_LIBRARY_PATH
 

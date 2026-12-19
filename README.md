@@ -40,12 +40,13 @@ force MOAB, Geant4, or OpenMC to recompile.
 ghcr.io/nukehub-dev/nukelab-environment-base
 └── ghcr.io/nukehub-dev/nukelab-environment-conda-base    # shared conda/Python/build foundation
     ├── ghcr.io/nukehub-dev/nukelab-environment-workspace # runtime image (IDE)
-    ├── ghcr.io/nukehub-dev/nuclear-base                  # toolchain image
-    │   ├── ghcr.io/nukehub-dev/radiation-transport
-    │   ├── ghcr.io/nukehub-dev/moose
-    │   └── ghcr.io/nukehub-dev/cardinal
-    ├── ghcr.io/nukehub-dev/gpu-toolkit                   # toolchain image
-    └── ghcr.io/nukehub-dev/openfoam                      # toolchain image
+    ├── ghcr.io/nukehub-dev/nuclear-base                  # MOAB, DAGMC (core), libMesh
+    │   ├── ghcr.io/nukehub-dev/radiation-transport       # OpenMC, KDSource, ALARA, NJOY2016, data
+    │   │   ├── ghcr.io/nukehub-dev/cardinal              # MOOSE stack, libtorch/NEML2, nekRS, Cardinal
+    │   │   ├── ghcr.io/nukehub-dev/festim                # FESTIM Studio, FEniCSx, OpenMC handoff
+    │   │   └── ghcr.io/nukehub-dev/openfoam              # OpenFOAM, foamForNuclear, GeN-Foam, OFFBEAT
+    │   └── ghcr.io/nukehub-dev/geant4                    # Geant4 (+data), Double-Down, DAG-Geant4
+    └── ghcr.io/nukehub-dev/gpu-toolkit                   # NVIDIA CUDA toolkit
 ```
 
 `nukelab-environment-base` and `nukelab-environment-conda-base` are built and
@@ -101,13 +102,33 @@ Example manifest:
 
 | Directory | Image | Kind | Description |
 |-----------|-------|------|-------------|
-| `nuclear-base/` | `ghcr.io/nukehub-dev/nuclear-base` | toolchain | MOAB, Double-Down, Geant4, DAGMC, libMesh, NJOY2016 |
-| `radiation-transport/` | `ghcr.io/nukehub-dev/radiation-transport` | toolchain | OpenMC, PyNE, KDSource, ALARA, cross-section data |
-| `moose/` | `ghcr.io/nukehub-dev/moose` | toolchain | MOOSE framework scaffold |
-| `cardinal/` | `ghcr.io/nukehub-dev/cardinal` | toolchain | MOOSE + OpenMC coupling scaffold |
-| `openfoam/` | `ghcr.io/nukehub-dev/openfoam` | toolchain | OpenFOAM CFD scaffold |
+| `nuclear-base/` | `ghcr.io/nukehub-dev/nuclear-base` | toolchain | MOAB, DAGMC (core), libMesh, shared visualization and CAD Python packages |
+| `geant4/` | `ghcr.io/nukehub-dev/geant4` | toolchain | Geant4 + datasets, Double-Down, Geant4-enabled DAGMC |
+| `radiation-transport/` | `ghcr.io/nukehub-dev/radiation-transport` | toolchain | OpenMC, KDSource, ALARA, NJOY2016, cross-section data |
+| `cardinal/` | `ghcr.io/nukehub-dev/cardinal` | toolchain | MOOSE stack (PETSc, wasp, Conduit, MFEM, NEML2), libtorch, nekRS, Cardinal |
+| `festim/` | `ghcr.io/nukehub-dev/festim` | toolchain | FESTIM 2.2, DOLFINx 0.11, MPI field I/O, OpenMC and CFD import |
+| `openfoam/` | `ghcr.io/nukehub-dev/openfoam` | toolchain | ESI OpenFOAM v2606, foamForNuclear v2512, GeN-Foam, OFFBEAT, and OpenMC |
 | `gpu-toolkit/` | `ghcr.io/nukehub-dev/gpu-toolkit` | toolchain | NVIDIA CUDA toolkit |
 | `scripts/` | — | — | Shared build helpers and CI entry points |
+
+Dependency notes:
+
+- `nuclear-base` is deliberately transport-code-free: DAGMC is built core-only
+  (no Geant4 support). Both OpenMC and Geant4 couple to that same DAGMC.
+- `geant4/` and `radiation-transport/` are independent opt-in transport
+  stacks; `cardinal/` extends `radiation-transport` so Cardinal links the
+  exact OpenMC build exposed through Python. The Cardinal image introduces
+  its own MPI stack (serial parents are linked in unchanged).
+- Select the `festim` toolchain for FESTIM Studio. Its Python environment
+  includes OpenMC for statepoint handoffs and `foam2dolfinx` for reading
+  saved CFD case data.
+- Select the `openfoam` toolchain to run OpenFOAM Studio and OpenMC Studio
+  in one workspace. Both use the mounted `/opt/nuke/bin/python` interpreter.
+  For explicit OpenFOAM toolchain registration, select
+  `/opt/nuke/openfoam/etc/bashrc`.
+- Geant4 datasets stay inside the install tree (`${NUKE_DIR}/geant4/share/data`)
+  because Geant4's data discovery machinery is tied to it — see the decision
+  log note in `AGENTS.md`.
 
 ## Build locally
 
