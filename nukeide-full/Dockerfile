@@ -39,7 +39,7 @@ RUN --mount=type=cache,target=/var/cache/conda,sharing=locked \
     --mount=type=cache,target=/var/cache/micromamba,sharing=locked \
     set -eux; \
     CONDA_OVERRIDE_CUDA="" CONDA_PKGS_DIRS=/var/cache/conda \
-        /opt/conda/bin/conda install --yes --copy -p /tmp/micromamba-pkg \
+        /opt/conda/bin/conda create --yes --copy --prefix /tmp/micromamba-pkg \
         -c conda-forge --override-channels "micromamba=${MICROMAMBA_VERSION}"; \
     MAMBA_ROOT_PREFIX=/var/cache/micromamba/root \
         /tmp/micromamba-pkg/bin/micromamba install --yes --prefix /opt/nuke \
