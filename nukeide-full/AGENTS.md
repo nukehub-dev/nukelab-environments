@@ -15,7 +15,9 @@ All files under `nukeide-full/`.
   CAD/visualization stack come from the validated image chain.
 - Add the FESTIM Studio stack to `/opt/nuke` without replacing OpenFOAM's
   OpenMPI/PyVista stack; keep FESTIM, DOLFINx, `foam2dolfinx`, and
-  `h-transport-materials` versions aligned with `festim/Dockerfile`.
+  `h-transport-materials` versions aligned with `festim/Dockerfile`. Use the
+  pinned micromamba transaction because conda's solver stalls on the inherited
+  prefix.
 - Reuse the inherited activation script and generate the `nukeide-full`
   toolchain manifest.
 - Treat this as a leaf convenience image, not a parent: it is substantially
