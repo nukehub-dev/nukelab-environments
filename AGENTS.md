@@ -106,11 +106,14 @@ workspace, add a local `.research/AGENTS.md` for its materials and verification.
     script-set variables to `env`; values are fully resolved absolute values
     (no `${...}` shell syntax). `TOOLCHAIN_VERSION` is passed by
     `scripts/build.sh` (git describe, or `dev`).
-- `nuclear-base/` owns MOAB, core DAGMC, libMesh, and the shared Python
-  visualization and CAD packages. It is the direct parent of `geant4/` and
-  `radiation-transport/`. The `cardinal/`, `festim/`, and `openfoam/` images
-  extend `radiation-transport/`. Changes to a parent trigger rebuilds of its
-  descendants.
+- `nuclear-base/` owns MOAB, core DAGMC, libMesh, CalculiX (`ccx`), and the
+  shared Python visualization and CAD packages. It installs the
+  `ocp_compat.py` OCP 7.9 hook and `.pth` activation required by `build123d`
+  0.9.1 and verifies `import build123d` at build time; keep the shim in sync
+  with NukeIDE's `extensions/nuke-cad/python/ocp_compat.py`. It is the direct
+  parent of `geant4/` and `radiation-transport/`. The `cardinal/`, `festim/`,
+  and `openfoam/` images extend `radiation-transport/`. Changes to a parent
+  trigger rebuilds of its descendants.
 - Large data downloads (cross-sections, chain files, Geant4 data) must use
   separate scripts or cache mounts so layer rebuilds are incremental.
 - Build scripts live in `scripts/` and must be POSIX/Bash 4+ compatible.

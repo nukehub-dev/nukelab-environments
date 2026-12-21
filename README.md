@@ -117,6 +117,11 @@ Dependency notes:
 
 - `nuclear-base` is deliberately transport-code-free: DAGMC is built core-only
   (no Geant4 support). Both OpenMC and Geant4 couple to that same DAGMC.
+- `nuclear-base` installs `build123d==0.9.1` with `nuclear-base/ocp_compat.py`
+  and a site-packages `.pth` hook so `import build123d` works with conda OCP
+  7.9; keep the shim in sync with
+  `nuke-ide/extensions/nuke-cad/python/ocp_compat.py`. It also installs conda
+  `calculix` (`ccx`) for NukeCAD FEM runs.
 - `geant4/` and `radiation-transport/` are independent opt-in transport
   stacks; `cardinal/` extends `radiation-transport` so Cardinal links the
   exact OpenMC build exposed through Python. The Cardinal image introduces

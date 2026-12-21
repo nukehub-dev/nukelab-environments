@@ -17,6 +17,7 @@ ARG OCP_VERSION=7.9.3.1
 ARG BUILD123D_VERSION=0.9.1
 ARG OCPSVG_VERSION=0.6.0
 ARG PY_LIB3MF_VERSION=2.3.1
+ARG CALCULIX_VERSION=2.22
 
 ARG MOAB_BRANCH="5.5.1"
 ARG DAGMC_BRANCH="v3.2.4"
@@ -33,6 +34,7 @@ ARG OCP_VERSION
 ARG BUILD123D_VERSION
 ARG OCPSVG_VERSION
 ARG PY_LIB3MF_VERSION
+ARG CALCULIX_VERSION
 
 ARG MOAB_BRANCH
 ARG DAGMC_BRANCH
@@ -138,3 +140,20 @@ RUN --mount=type=cache,target=/root/.ccache \
         --disable-mpi && \
     make -j${CI_JOBS} && make install && \
     rm -rf /tmp/libmesh
+
+# Install CalculiX so NukeCAD's FEM analysis panel can resolve ccx on PATH.
+RUN --mount=type=cache,target=/var/cache/conda,sharing=locked \
+    CONDA_OVERRIDE_CUDA="" CONDA_PKGS_DIRS=/var/cache/conda \
+    conda install --yes --copy -p "${NUKE_DIR}" \
+        "calculix=${CALCULIX_VERSION}" && \
+    ccx -v 2>&1 | grep -q "Version ${CALCULIX_VERSION}"
+
+# build123d 0.9.1 expects OCP 7.8 TopoDS *_s downcast aliases that conda OCP
+# 7.9 removed. Install the shared compatibility shim and activate it at Python
+# startup via a site-packages .pth hook so NukeIDE document builds, user
+# scripts, and terminals can all import build123d from /opt/nuke.
+COPY ocp_compat.py /opt/nuke/lib/python3.13/site-packages/ocp_compat.py
+RUN printf '%s\n' \
+        'import ocp_compat; ocp_compat.install_build123d_import_hook()' \
+        > /opt/nuke/lib/python3.13/site-packages/_nuke_ocp79.pth && \
+    /opt/nuke/bin/python -c "from build123d import Box; assert Box(1, 1, 1).volume > 0"
