@@ -17,6 +17,8 @@ All files under `openfoam/`.
 - Use the same Open MPI installation for the build and mounted runtime.
 - Support both manifest activation and IDE registration through the
   installed OpenFOAM `etc/bashrc`.
+- `nukeide-full/` extends this image; keep the OpenFOAM/FFN build contract and
+  activation output compatible with that leaf.
 
 ## Work Guidance
 

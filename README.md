@@ -44,7 +44,8 @@ ghcr.io/nukehub-dev/nukelab-environment-base
     │   ├── ghcr.io/nukehub-dev/radiation-transport       # OpenMC, KDSource, ALARA, NJOY2016, data
     │   │   ├── ghcr.io/nukehub-dev/cardinal              # MOOSE stack, libtorch/NEML2, nekRS, Cardinal
     │   │   ├── ghcr.io/nukehub-dev/festim                # FESTIM Studio, FEniCSx, OpenMC handoff
-    │   │   └── ghcr.io/nukehub-dev/openfoam              # OpenFOAM, foamForNuclear, GeN-Foam, OFFBEAT
+    │   │   ├── ghcr.io/nukehub-dev/openfoam              # OpenFOAM, foamForNuclear, GeN-Foam, OFFBEAT
+    │   │   │   └── ghcr.io/nukehub-dev/nukeide-full      # Opt-in full stack: OpenFOAM + FESTIM + OpenMC/CAD
     │   └── ghcr.io/nukehub-dev/geant4                    # Geant4 (+data), Double-Down, DAG-Geant4
     └── ghcr.io/nukehub-dev/gpu-toolkit                   # NVIDIA CUDA toolkit
 ```
@@ -110,6 +111,7 @@ Example manifest:
 | `cardinal/` | `ghcr.io/nukehub-dev/cardinal` | toolchain | MOOSE stack (PETSc, wasp, Conduit, MFEM, NEML2), libtorch, nekRS, Cardinal |
 | `festim/` | `ghcr.io/nukehub-dev/festim` | toolchain | FESTIM 2.2, DOLFINx 0.11, MPI field I/O, OpenMC and CFD import |
 | `openfoam/` | `ghcr.io/nukehub-dev/openfoam` | toolchain | ESI OpenFOAM v2606, foamForNuclear v2512, GeN-Foam, OFFBEAT, and OpenMC |
+| `nukeide-full/` | `ghcr.io/nukehub-dev/nukeide-full` | toolchain | Opt-in full NukeIDE stack: OpenFOAM + FESTIM Studio + OpenMC/CAD |
 | `gpu-toolkit/` | `ghcr.io/nukehub-dev/gpu-toolkit` | toolchain | NVIDIA CUDA toolkit |
 | `scripts/` | — | — | Shared build helpers and CI entry points |
 
@@ -133,6 +135,12 @@ Dependency notes:
   in one workspace. Both use the mounted `/opt/nuke/bin/python` interpreter.
   For explicit OpenFOAM toolchain registration, select
   `/opt/nuke/openfoam/etc/bashrc`.
+- `nukeide-full` is an opt-in leaf image extending `openfoam` with the FESTIM
+  Studio stack for workspaces that need OpenFOAM, FESTIM, OpenMC, and CAD
+  together. Prefer the separate `festim` and `openfoam` toolchains otherwise;
+  the full image is substantially larger and inherits the GPL-3.0 obligations
+  of OpenFOAM/foamForNuclear/GeN-Foam/OFFBEAT. Keep its FESTIM stack versions
+  aligned with `festim/Dockerfile`.
 - Geant4 datasets stay inside the install tree (`${NUKE_DIR}/geant4/share/data`)
   because Geant4's data discovery machinery is tied to it — see the decision
   log note in `AGENTS.md`.

@@ -15,6 +15,8 @@ All files under `festim/`.
   prefix so the same interpreter can read OpenMC statepoints.
 - Use one Conda MPI implementation for DOLFINx, PETSc, ADIOS2, and h5py.
 - Reuse the parent activation script and generate the `festim` manifest.
+- Keep FESTIM/DOLFINx/`foam2dolfinx`/`h-transport-materials` versions aligned
+  with `nukeide-full/Dockerfile`.
 
 ## Work Guidance
 
