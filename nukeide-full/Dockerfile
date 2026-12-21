@@ -13,6 +13,7 @@ ARG FESTIM_VERSION=2.2
 ARG DOLFINX_VERSION=0.11
 ARG IO4DOLFINX_VERSION=2.4.0
 ARG OPENMPI_VERSION=5
+ARG SCOTCH_VERSION=7
 ARG FOAM2DOLFINX_VERSION=1.1
 ARG MATERIALS_VERSION=0.18
 
@@ -22,6 +23,7 @@ ARG FESTIM_VERSION
 ARG DOLFINX_VERSION
 ARG IO4DOLFINX_VERSION
 ARG OPENMPI_VERSION
+ARG SCOTCH_VERSION
 ARG FOAM2DOLFINX_VERSION
 ARG MATERIALS_VERSION
 
@@ -36,6 +38,7 @@ RUN --mount=type=cache,target=/var/cache/conda,sharing=locked \
         "fenics-dolfinx=${DOLFINX_VERSION}" \
         "io4dolfinx=${IO4DOLFINX_VERSION}" \
         "openmpi=${OPENMPI_VERSION}" \
+        fftw "scotch=${SCOTCH_VERSION}.*=int32_*" \
         'h5py=*=mpi_openmpi_*' \
         mpi4py petsc4py scifem tqdm pyvista
 
